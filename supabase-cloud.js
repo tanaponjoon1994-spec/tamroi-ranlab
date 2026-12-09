@@ -4,7 +4,8 @@
   const BUCKET = 'tamroi-shop-photos';
   let client, channel, uid;
   const objectUrls = new Map();
-  const fromRow = r => ({id:r.id,name:r.name,category:r.category||'อื่นๆ',landmark:r.landmark,menu:r.menu,lat:Number(r.lat),lng:Number(r.lng),first:r.first,status:r.status,orders:r.orders,img:r.img,owner:r.owner,photos:Array.isArray(r.photos)?r.photos:[],photoUrls:[]});
+  const inferCategory = name => /ก๋วยเตี๋ยว/.test(name||'')?'ก๋วยเตี๋ยว':/ข้าวแกง/.test(name||'')?'ข้าวแกง':/(หมูปิ้ง|ปิ้งย่าง)/.test(name||'')?'ปิ้งย่าง':'อื่นๆ';
+  const fromRow = r => ({id:r.id,name:r.name,category:r.category&&r.category!=='อื่นๆ'?r.category:inferCategory(r.name),landmark:r.landmark,menu:r.menu,lat:Number(r.lat),lng:Number(r.lng),first:r.first,status:r.status,orders:r.orders,img:r.img,owner:r.owner,photos:Array.isArray(r.photos)?r.photos:[],photoUrls:[]});
   const toRow = s => ({id:s.id,name:s.name,category:s.category||'อื่นๆ',landmark:s.landmark,menu:s.menu,lat:s.lat,lng:s.lng,first:s.first,status:s.status,orders:s.orders,img:s.photos?.length?s.photos[0]:(s.img?.startsWith('data:')?null:s.img),photos:Array.isArray(s.photos)?s.photos:[],owner:uid});
   async function resolvePhotos(shop) {
     if (!client || !shop.photos?.length) return shop;
