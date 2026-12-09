@@ -1,4 +1,4 @@
-const CACHE='tamroi-shell-v11';
+const CACHE='tamroi-shell-v12';
 const SHELL=['./','./index.html','./manifest.webmanifest','./apple-touch-icon.svg','./supabase-config.js','./supabase-cloud.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('tamroi-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

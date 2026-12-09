@@ -57,6 +57,12 @@
         throw error;
       }
     },
+    async updateShopPhotos(shop, photos){
+      const paths=await this.uploadShopPhotos(shop.id,photos);
+      const {data,error}=await client.from('shops').update({photos:paths,img:paths[0]}).eq('id',shop.id).eq('owner',uid).select().single();
+      if(error){await client.storage.from(BUCKET).remove(paths).catch(()=>{});throw error;}
+      return resolvePhotos(fromRow(data));
+    },
     async insertShop(shop){const {data,error}=await client.from('shops').insert(toRow(shop)).select().single();if(error)throw error;return resolvePhotos(fromRow(data));}
   };
 })();
