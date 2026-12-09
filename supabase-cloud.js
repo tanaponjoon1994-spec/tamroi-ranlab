@@ -1,9 +1,24 @@
 (() => {
   const cfg = window.TAMROI_SUPABASE_CONFIG || {};
   const ready = !!(window.supabase?.createClient && cfg.url?.startsWith('https://') && cfg.publishableKey && !cfg.publishableKey.startsWith('ใส่_'));
+  const BUCKET = 'tamroi-shop-photos';
   let client, channel, uid;
-  const fromRow = r => ({id:r.id,name:r.name,landmark:r.landmark,menu:r.menu,lat:Number(r.lat),lng:Number(r.lng),first:r.first,status:r.status,orders:r.orders,img:r.img,owner:r.owner});
-  const toRow = s => ({id:s.id,name:s.name,landmark:s.landmark,menu:s.menu,lat:s.lat,lng:s.lng,first:s.first,status:s.status,orders:s.orders,img:s.img?.startsWith('data:')?null:s.img,owner:uid});
+  const objectUrls = new Map();
+  const fromRow = r => ({id:r.id,name:r.name,landmark:r.landmark,menu:r.menu,lat:Number(r.lat),lng:Number(r.lng),first:r.first,status:r.status,orders:r.orders,img:r.img,owner:r.owner,photos:Array.isArray(r.photos)?r.photos:[],photoUrls:[]});
+  const toRow = s => ({id:s.id,name:s.name,landmark:s.landmark,menu:s.menu,lat:s.lat,lng:s.lng,first:s.first,status:s.status,orders:s.orders,img:s.photos?.length?s.photos[0]:(s.img?.startsWith('data:')?null:s.img),photos:Array.isArray(s.photos)?s.photos:[],owner:uid});
+  async function resolvePhotos(shop) {
+    if (!client || !shop.photos?.length) return shop;
+    const bucket=client.storage.from(BUCKET), urls=[];
+    for (const path of shop.photos) {
+      if (!objectUrls.has(path)) {
+        const {data,error}=await bucket.download(path);
+        if(error) throw error;
+        objectUrls.set(path,URL.createObjectURL(data));
+      }
+      urls.push(objectUrls.get(path));
+    }
+    return {...shop,photoUrls:urls,img:urls[0]||shop.img};
+  }
   window.TamRoiCloud = {
     enabled: ready, get uid(){return uid;},
     async init(onChange) {
@@ -14,12 +29,34 @@
       uid=session.user.id;
       const {data,error}=await client.from('shops').select('*').order('created_at');
       if(error) throw error;
-      channel=client.channel('tamroi-shops-live').on('postgres_changes',{event:'*',schema:'public',table:'shops'},payload=>{
+      channel=client.channel('tamroi-shops-live').on('postgres_changes',{event:'*',schema:'public',table:'shops'},async payload=>{
         if(payload.eventType==='DELETE') onChange({type:'DELETE',id:payload.old.id});
-        else onChange({type:payload.eventType,row:fromRow(payload.new)});
-      }).subscribe(status=>{if(status==='SUBSCRIBED'){window.dispatchEvent(new CustomEvent('tamroi-cloud-status',{detail:'online'}));client.from('shops').select('*').order('created_at').then(({data,error})=>{if(!error&&data)onChange({type:'SNAPSHOT',rows:data.map(fromRow)})})} else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')window.dispatchEvent(new CustomEvent('tamroi-cloud-status',{detail:'error'}));});
-      return {enabled:true,uid,shops:data.map(fromRow)};
+        else onChange({type:payload.eventType,row:await resolvePhotos(fromRow(payload.new))});
+      }).subscribe(status=>{
+        if(status==='SUBSCRIBED'){
+          window.dispatchEvent(new CustomEvent('tamroi-cloud-status',{detail:'online'}));
+          client.from('shops').select('*').order('created_at').then(async ({data,error})=>{if(!error&&data)onChange({type:'SNAPSHOT',rows:await Promise.all(data.map(row=>resolvePhotos(fromRow(row))))})});
+        } else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT') window.dispatchEvent(new CustomEvent('tamroi-cloud-status',{detail:'error'}));
+      });
+      return {enabled:true,uid,shops:await Promise.all(data.map(row=>resolvePhotos(fromRow(row))))};
     },
-    async insertShop(shop){const {data,error}=await client.from('shops').insert(toRow(shop)).select().single();if(error)throw error;return fromRow(data);}
+    async uploadShopPhotos(shopId, photos){
+      if(!client||!uid) throw new Error('ยังไม่ได้เชื่อมต่อบัญชี');
+      const bucket=client.storage.from(BUCKET), paths=[], uploaded=[];
+      try {
+        for(const photo of photos){
+          const blob=await (await fetch(photo)).blob();
+          const path=uid+'/'+shopId+'/'+crypto.randomUUID()+'.jpg';
+          const {error}=await bucket.upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000',upsert:false});
+          if(error) throw error;
+          uploaded.push(path); paths.push(path);
+        }
+        return paths;
+      } catch(error) {
+        if(uploaded.length) await bucket.remove(uploaded).catch(()=>{});
+        throw error;
+      }
+    },
+    async insertShop(shop){const {data,error}=await client.from('shops').insert(toRow(shop)).select().single();if(error)throw error;return resolvePhotos(fromRow(data));}
   };
 })();

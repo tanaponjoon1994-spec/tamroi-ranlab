@@ -12,6 +12,7 @@ create table if not exists public.shops (
   status text not null default 'open' check (status in ('open','closed')),
   orders integer not null default 0 check (orders >= 0),
   img text,
+  photos text[] not null default '{}',
   owner text,
   created_at timestamptz not null default now()
 );
