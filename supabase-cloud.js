@@ -58,12 +58,16 @@
         throw error;
       }
     },
-    async updateShopPhotos(shop, photos){
-      const paths=await this.uploadShopPhotos(shop.id,photos);
-      const {data,error}=await client.from('shops').update({photos:paths,img:paths[0]}).eq('id',shop.id).eq('owner',uid).select().single();
-      if(error){await client.storage.from(BUCKET).remove(paths).catch(()=>{});throw error;}
+    async updateShop(shop, updated, photos){
+      let paths=Array.isArray(shop.photos)?shop.photos:[], uploaded=[];
+      if(photos?.length){uploaded=await this.uploadShopPhotos(shop.id,photos);paths=uploaded;}
+      const patch={name:updated.name,category:updated.category||'อื่นๆ',landmark:updated.landmark,menu:updated.menu,lat:updated.lat,lng:updated.lng,status:updated.status,photos:paths,img:uploaded[0]||paths[0]||(updated.img?.startsWith('blob:')||updated.img?.startsWith('data:')?null:updated.img)};
+      const {data,error}=await client.from('shops').update(patch).eq('id',shop.id).eq('owner',uid).select().single();
+      if(error){if(uploaded.length)await client.storage.from(BUCKET).remove(uploaded).catch(()=>{});throw error;}
+      if(uploaded.length&&shop.photos?.length)await client.storage.from(BUCKET).remove(shop.photos).catch(()=>{});
       return resolvePhotos(fromRow(data));
     },
+    async updateShopPhotos(shop, photos){return this.updateShop(shop,{...shop},photos);},
     async insertShop(shop){const {data,error}=await client.from('shops').insert(toRow(shop)).select().single();if(error)throw error;return resolvePhotos(fromRow(data));}
   };
 })();
