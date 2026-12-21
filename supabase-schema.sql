@@ -19,7 +19,9 @@ create table if not exists public.shops (
 );
 
 alter table public.shops enable row level security;
-grant select, insert, update to authenticated;
+grant select, insert to authenticated;
+revoke update on public.shops from authenticated;
+grant update (name,category,landmark,menu,lat,lng,status,img,photos) on public.shops to authenticated;
 drop policy if exists "Signed-in neighbors can see shops" on public.shops;
 drop policy if exists "Users can pin shops as themselves" on public.shops;
 drop policy if exists "Owners can update their shop" on public.shops;
@@ -41,12 +43,6 @@ end $$;
 drop trigger if exists shops_minimum_distance on public.shops;
 create trigger shops_minimum_distance before insert on public.shops for each row execute function public.reject_nearby_shop_pin();
 
--- ตัวอย่างร้านกลาง: ให้ผู้ใช้ทุกคนเห็นชุดเดียวกัน
-insert into public.shops (id,name,category,landmark,menu,lat,lng,first,status,orders,img,owner) values
-('s1','ก๋วยเตี๋ยวเรือป้าจันทร์','ก๋วยเตี๋ยว','เพิงไม้สีเขียว หน้าวัดป่าเลไลยก์','ก๋วยเตี๋ยวเรือน้ำตก · กากหมูเจียว',14.4779,100.1134,'พี่แป้ง','open',24,'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=500&auto=format&fit=crop&q=80','seed'),
-('s2','ข้าวแกงบ้านสวนยายอ้อย','ข้าวแกง','บ้านไม้ใต้ต้นมะขาม ปากซอยสวนแตง','แกงคั่วหอยขม · หมูหวาน',14.4694,100.1228,'น้องบีม','open',108,'https://images.unsplash.com/photo-1547592180-85f173990554?w=500&auto=format&fit=crop&q=80','seed'),
-('s3','หมูปิ้งเตาถ่านลุงดำ','ปิ้งย่าง','รถเข็นหน้าตลาดเก่า ใกล้หอนาฬิกา','หมูปิ้งนมสด · ข้าวเหนียวร้อนๆ',14.4811,100.1261,'พี่อาร์ต','open',57,'https://images.unsplash.com/photo-1529042410759-befb1204b468?w=500&auto=format&fit=crop&q=80','seed')
-on conflict (id) do nothing;
 
 do $$ begin
   alter publication supabase_realtime add table public.shops;
